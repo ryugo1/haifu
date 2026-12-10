@@ -48,8 +48,13 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 .row small{color:var(--sub);font-size:15px}
 .pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .pick button{min-height:40px;padding:4px 12px;border-radius:20px;border-color:var(--line);font-size:15px}
-.addbox[hidden]{display:none!important}
-.pick button.add,.pick button.ed{border-style:dashed;color:var(--sub)}
+.addbox[hidden],.tools[hidden]{display:none!important}
+.pick .tools{display:flex;gap:8px;width:100%;margin-top:4px}
+.pick .tools button{flex:1;min-height:44px;border-radius:12px;border:1.5px solid var(--ink);color:var(--ink);font-size:16px}
+.pick .tools button.done{background:var(--ink);color:var(--bg)}
+.pick .addbox{width:100%;display:grid;gap:6px;background:var(--bg);border-radius:12px;padding:10px}
+.pick .addbox label{color:var(--ink)}
+.pick .hint{width:100%;margin:0;color:var(--red);font-size:15px}
 .pick.editing button[data-n]{border-color:var(--red);color:var(--red)}
 .tot{font-size:18px}
 .del{border-color:var(--line);color:var(--sub);justify-self:end;min-height:40px;font-size:15px}
@@ -58,7 +63,8 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 .sum .n{font-size:20px;font-weight:700}
 .empty{color:var(--sub);padding:16px;border:1.5px dashed var(--line);border-radius:14px;text-align:center}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:none;gap:10px;align-items:center;z-index:9}
-#toast button{min-height:40px;background:var(--bg);color:var(--ink)}
+#toast{width:max-content;max-width:min(92vw,440px)}
+#toast button{min-height:40px;background:var(--bg);color:var(--ink);flex:none;white-space:nowrap}
 .sheetwrap{overflow-x:auto;background:#fff;border-radius:6px;margin-top:10px}
 .sheet{color:#000;background:#fff;width:720px;padding:20px;font-size:12px}
 .sheet table{border-collapse:collapse;width:100%;margin-top:6px;table-layout:fixed}
@@ -240,10 +246,14 @@ function saveList(){
 function renderLists(){
   for (const id of ['fList', 'xList']) {
     $(id).classList.toggle('editing', listEdit);
-    $(id).innerHTML = LIST.map((n, i) => `<button type="button" data-n="${i}">${listEdit ? '× ' : ''}${esc(n)}</button>`).join('')
-      + (listEdit ? '<button type="button" class="ed" data-done>終わる</button>'
-                  : '<button type="button" class="add" data-addl>＋ リストに追加</button><button type="button" class="ed" data-editl>リストを編集</button>');
-    $(id).insertAdjacentHTML('beforeend', `<div class="addbox" hidden style="display:flex;gap:6px;width:100%"><input aria-label="リストに追加する名前" placeholder="新しい名前"><button type="button" data-addok>追加</button></div>`);
+    // 名前のボタンと、リストを変えるボタンは段を分けて見分けやすくする
+    $(id).innerHTML = (listEdit ? '<p class="hint">消したい名前を押してください</p>' : '')
+      + LIST.map((n, i) => `<button type="button" data-n="${i}">${listEdit ? '✕ ' : ''}${esc(n)}</button>`).join('')
+      + '<div class="tools">'
+      + (listEdit ? '<button type="button" class="done" data-done>消し終わった</button>'
+                  : '<button type="button" data-addl>＋ 新しい名前を追加</button><button type="button" data-editl>✕ 名前を消す</button>')
+      + '</div>'
+      + `<div class="addbox" hidden><label>追加する名前<input placeholder="例：〇〇チラシ"></label><div class="tools"><button type="button" class="done" data-addok>追加する</button><button type="button" data-addno>やめる</button></div></div>`;
   }
 }
 function onList(e){
@@ -254,11 +264,13 @@ function onList(e){
     input.value = LIST[i]; input.dispatchEvent(new Event('input', { bubbles: true })); input.focus(); return;
   }
   const ab = box.querySelector('.addbox');
-  if ('addl' in t.dataset) { ab.hidden = false; ab.style.display = 'flex'; ab.querySelector('input').focus(); return; }
+  if ('addl' in t.dataset) { ab.hidden = false; box.querySelector('.tools').hidden = true; ab.querySelector('input').focus(); return; }
+  if ('addno' in t.dataset) { renderLists(); return; }
   if ('addok' in t.dataset) {
     const v = ab.querySelector('input').value.trim();
     if (!v) return ab.querySelector('input').focus();
-    if (!LIST.includes(v)) { LIST.push(v); saveList(); }
+    if (!LIST.includes(v)) LIST.push(v);
+    saveList(); // 作り直すので入力欄も閉じる
     input.value = v; input.dispatchEvent(new Event('input', { bubbles: true }));
     return toast(`「${v}」をリストに追加しました`, null);
   }
