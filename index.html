@@ -42,6 +42,10 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 .area{display:flex;align-items:center;gap:6px}
 .mk{display:inline-block;text-align:center;vertical-align:middle;width:1.6em;height:1.6em;line-height:1.45em;border:1.5px solid var(--red);color:var(--red);border-radius:50%;font-weight:700;font-size:.85em;flex:none;margin-inline-end:2px}
 .warn{color:var(--red);background:var(--redbg);border-radius:8px;padding:6px 10px;font-size:15px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;background:var(--paper);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.row.ed{border-color:var(--red)}
+.row .bt{display:flex;gap:6px}.row .bt button{min-height:44px;padding:6px 12px;font-size:15px}
+.row small{color:var(--sub);font-size:15px}
 .del{border-color:var(--line);color:var(--sub);justify-self:end;min-height:40px;font-size:15px}
 .sum{background:var(--paper);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
 .sum b{font-size:19px}
@@ -69,9 +73,24 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 </div>
 
 <h2>日ごとの配布</h2>
-<p class="note">丸い印（東・矢・百・計）を押すと、その地区の部数を入れる欄が出ます。</p>
+<p class="note">入れたら「追加する」。下の一覧に1日ずつたまります。丸い印（東・矢・百・計）を押すと地区の部数欄が出ます。</p>
+<div class="card" id="form">
+  <div class="r3">
+    <div><label for="fDate">日付</label><input id="fDate" type="date"></div>
+    <div class="wd" id="fWd" aria-label="曜日"></div>
+    <div><label for="fItem">配布物</label><input id="fItem" list="items" placeholder="例：広報いなぎ 11/15号"></div>
+  </div>
+  <div class="r2">
+    <div><label for="fHouse">戸建て・アパート等</label><input id="fHouse" type="number" inputmode="numeric" min="0"></div>
+    <div><label for="fMansion">マンション</label><input id="fMansion" type="number" inputmode="numeric" min="0"></div>
+  </div>
+  <div><label>備考（地区ごとの部数）</label><div class="chips" id="fChips"></div></div>
+  <div class="areas" id="fAreas"></div>
+  <div class="warn" id="fWarn" hidden></div>
+  <button class="main" id="fAdd">追加する</button>
+  <button id="fCancel" hidden>直すのをやめる</button>
+</div>
 <div id="days"></div>
-<button class="main" id="addDay">＋ 配布を追加</button>
 
 <h2>配布物ごとの合計</h2>
 <p class="note">上の入力から自動で計算します。期間だけ書き換えられます。</p>
@@ -146,6 +165,7 @@ async function pull(){
     if (snap.exists) {
       S = Object.assign(blank(), JSON.parse(JSON.stringify(snap.data())));
       S.name ||= prevName;
+      E = null;
       $('memo').value = S.memo; $('nm').value = S.name ?? '';
       all(); ready = true;
       where('入力はClaudeのアカウントに保存されています。閉じても消えません。');
@@ -183,36 +203,37 @@ function areaText(area, total){
   return parts.join(' ');
 }
 
-function renderDays(){
-  $('days').innerHTML = S.days.length ? S.days.map((d, i) => {
-    const on = AREAS.filter(a => d.area && a in d.area);
-    return `<div class="card" data-i="${i}">
-      <div class="r3">
-        <div><label for="dt${i}">日付</label><input id="dt${i}" type="date" data-k="date" value="${esc(d.date)}"></div>
-        <div class="wd" aria-label="曜日">${wday(d.date)}</div>
-        <div><label for="it${i}">配布物</label><input id="it${i}" list="items" data-k="item" value="${esc(d.item)}" placeholder="例：広報いなぎ 11/15号"></div>
-      </div>
-      <div class="r2">
-        <div><label for="hs${i}">戸建て・アパート等</label><input id="hs${i}" type="number" inputmode="numeric" min="0" data-k="house" value="${esc(d.house)}"></div>
-        <div><label for="ms${i}">マンション</label><input id="ms${i}" type="number" inputmode="numeric" min="0" data-k="mansion" value="${esc(d.mansion)}"></div>
-      </div>
-      <div><label>備考（地区ごとの部数）</label>
-        <div class="chips">${AREAS.map(a => `<button type="button" class="chip" data-a="${a}" aria-pressed="${on.includes(a)}">${a}</button>`).join('')}</div>
-      </div>
-      ${on.length ? `<div class="areas">${on.map(a => `<div class="area">${mk(a)}<input type="number" inputmode="numeric" min="0" aria-label="${a}の部数" data-ar="${a}" value="${esc(d.area[a])}"></div>`).join('')}</div>` : ''}
-      <div class="warn" hidden></div>
-      <button type="button" class="del" data-del>この日を消す</button>
-    </div>`;
-  }).join('') : '<div class="empty">まだありません。「＋ 配布を追加」から入れてください。</div>';
-  $('items').innerHTML = [...new Set(S.days.map(d => d.item?.trim()).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
+// 入力欄は1つ（F）。「追加する」で S.days に入り、一覧は日付順に1行ずつ
+let F, E = null;
+function newF(keep){
+  let date = today();
+  if (!date.startsWith(ym)) date = ym + '-01';
+  if (keep?.date) { const d = new Date(keep.date + 'T00:00'); d.setDate(d.getDate() + 1); const n = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; if (n.startsWith(ym)) date = n; }
+  return { date, item: keep?.item || S.days[S.days.length - 1]?.item || '', house: '', mansion: '', area: {} };
 }
-
-function warn(c, d){
-  const got = ['東','矢','百'].reduce((s, a) => s + num(d.area?.[a]), 0), want = num(d.house) + num(d.mansion);
-  const w = c.querySelector('.warn');
-  w.hidden = !(got && want && got !== want);
-  w.textContent = `地区の合計 ${got} 部と、戸建て＋マンション ${want} 部が合っていません`;
-  c.querySelector('.wd').textContent = wday(d.date);
+function renderForm(){
+  $('fDate').value = F.date; $('fItem').value = F.item; $('fHouse').value = F.house; $('fMansion').value = F.mansion;
+  const on = AREAS.filter(a => a in F.area);
+  $('fChips').innerHTML = AREAS.map(a => `<button type="button" class="chip" data-a="${a}" aria-pressed="${on.includes(a)}">${a}</button>`).join('');
+  $('fAreas').innerHTML = on.map(a => `<div class="area">${mk(a)}<input type="number" inputmode="numeric" min="0" aria-label="${a}の部数" data-ar="${a}" value="${esc(F.area[a])}"></div>`).join('');
+  $('fAdd').textContent = E === null ? '追加する' : '直して保存する';
+  $('fCancel').hidden = E === null;
+  check();
+}
+function check(){
+  $('fWd').textContent = wday(F.date);
+  const got = ['東','矢','百'].reduce((s, a) => s + num(F.area[a]), 0), want = num(F.house) + num(F.mansion);
+  $('fWarn').hidden = !(got && want && got !== want);
+  $('fWarn').textContent = `地区の合計 ${got} 部と、戸建て＋マンション ${want} 部が合っていません`;
+}
+function renderDays(){
+  const order = S.days.map((d, i) => i).sort((a, b) => (S.days[a].date || '').localeCompare(S.days[b].date || ''));
+  $('days').innerHTML = order.length ? order.map(i => { const d = S.days[i]; return `<div class="row${E === i ? ' ed' : ''}" data-i="${i}">
+      <div><b>${md(d.date)}（${wday(d.date)}）</b> ${esc(d.item)}<br>
+      <small>戸建て ${num(d.house)} ／ マンション ${num(d.mansion)}</small> ${areaText(d.area, num(d.area?.計))}</div>
+      <div class="bt"><button type="button" data-edit>直す</button><button type="button" data-del>消す</button></div>
+    </div>`; }).join('') : '<div class="empty">まだありません。上に入れて「追加する」を押してください。</div>';
+  $('items').innerHTML = [...new Set(S.days.map(d => d.item?.trim()).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
 }
 
 function renderRest(){
@@ -259,33 +280,42 @@ function sheet(sums){
     <table><tr><td style="height:70px;vertical-align:top">《その他の報告事項等》<br>${esc(S.memo).replace(/\n/g, '<br>')}</td></tr></table>`;
 }
 
-function all(){ renderDays(); document.querySelectorAll('#days [data-i]').forEach(c => warn(c, S.days[c.dataset.i])); renderExtras(); renderRest(); }
+function all(){ renderDays(); renderExtras(); renderRest(); }
 function changed(full){ save(); full ? all() : renderRest(); }
 
 // 入力
-$('days').addEventListener('input', e => {
-  const c = e.target.closest('[data-i]'); if (!c) return;
-  const d = S.days[c.dataset.i];
-  if (e.target.dataset.k) d[e.target.dataset.k] = e.target.value;
-  if (e.target.dataset.ar) d.area[e.target.dataset.ar] = e.target.value;
-  warn(c, d);
-  changed(false);
+$('form').addEventListener('input', e => {
+  const t = e.target, k = { fDate: 'date', fItem: 'item', fHouse: 'house', fMansion: 'mansion' }[t.id];
+  if (k) F[k] = t.value;
+  if (t.dataset.ar) F.area[t.dataset.ar] = t.value;
+  check();
 });
+$('fChips').addEventListener('click', e => {
+  const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+  a in F.area ? delete F.area[a] : F.area[a] = '';
+  renderForm();
+  $('fAreas').querySelector(`[data-ar="${a}"]`)?.focus();
+});
+$('fAdd').onclick = () => {
+  if (!F.date || !(num(F.house) || num(F.mansion))) { $('fWarn').hidden = false; $('fWarn').textContent = '日付と部数を入れてください'; return; }
+  const d = JSON.parse(JSON.stringify(F));
+  const msg = E === null ? `${md(d.date)} を追加しました` : `${md(d.date)} を直しました`;
+  E === null ? S.days.push(d) : S.days[E] = d;
+  E = null; F = newF(d);
+  changed(true); renderForm(); toast(msg, null);
+};
+$('fCancel').onclick = () => { E = null; F = newF(); renderForm(); renderDays(); };
 $('days').addEventListener('click', e => {
   const c = e.target.closest('[data-i]'); if (!c) return;
-  const i = +c.dataset.i, d = S.days[i];
-  const chip = e.target.closest('[data-a]');
-  if (chip) { d.area ||= {}; const a = chip.dataset.a; a in d.area ? delete d.area[a] : d.area[a] = ''; changed(true); return; }
-  if (e.target.closest('[data-del]')) { const [gone] = S.days.splice(i, 1); changed(true); toast('1日分を消しました', () => { S.days.splice(i, 0, gone); changed(true); }); }
+  const i = +c.dataset.i;
+  if (e.target.closest('[data-edit]')) { E = i; F = JSON.parse(JSON.stringify(S.days[i])); F.area ||= {}; renderForm(); renderDays(); $('form').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  if (e.target.closest('[data-del]')) {
+    const [gone] = S.days.splice(i, 1);
+    if (E !== null) { E = null; F = newF(); renderForm(); }
+    changed(true);
+    toast(`${md(gone.date)} を消しました`, () => { S.days.splice(i, 0, gone); changed(true); });
+  }
 });
-$('addDay').onclick = () => {
-  const last = S.days[S.days.length - 1];
-  let date = today();
-  if (!date.startsWith(ym)) date = ym + '-01';
-  S.days.push({ date, item: last?.item || '', house: '', mansion: '', area: {} });
-  changed(true);
-  $('dt' + (S.days.length - 1))?.focus();
-};
 $('sums').addEventListener('input', e => { if (e.target.dataset.p) { S.periods[e.target.dataset.p] = e.target.value; save(); $('sheet').innerHTML = sheet(summarize(S.days)); } });
 $('extras').addEventListener('input', e => { const c = e.target.closest('[data-x]'); if (c && e.target.dataset.xk) { S.extras[c.dataset.x][e.target.dataset.xk] = e.target.value; changed(false); } });
 $('extras').addEventListener('click', e => {
@@ -295,7 +325,7 @@ $('extras').addEventListener('click', e => {
 $('addEx').onclick = () => { S.extras.push({ name: '', period: '', count: '', note: '' }); changed(true); };
 $('memo').oninput = e => { S.memo = e.target.value; changed(false); };
 $('nm').oninput = e => { store.set('haifu:name', e.target.value); S.name = e.target.value; changed(false); };
-$('ym').onchange = e => { if (!e.target.value) return; const nm = S.name; ym = e.target.value; store.set('haifu:last', ym); load(); S.name ||= nm; $('memo').value = S.memo; all(); pull(); };
+$('ym').onchange = e => { if (!e.target.value) return; const nm = S.name; ym = e.target.value; store.set('haifu:last', ym); load(); S.name ||= nm; $('memo').value = S.memo; E = null; F = newF(); renderForm(); all(); pull(); };
 
 // 全部消す: 1回目は確認、2回目で消す。消した後も「元に戻す」が出る
 const CL = 'この月の入力を全部消す';
@@ -305,6 +335,7 @@ $('clear').onclick = () => {
   delete b.dataset.sure; b.textContent = CL;
   const old = S;
   S = Object.assign(blank(), { name: old.name });
+  E = null; F = newF(); renderForm();
   $('memo').value = '';
   changed(true);
   toast('この月の入力を消しました', () => { S = old; $('memo').value = S.memo; changed(true); });
@@ -331,6 +362,7 @@ load();
 $('ym').value = ym;
 $('nm').value = S.name ?? store.get('haifu:name') ?? '';
 $('memo').value = S.memo;
+F = newF(); renderForm();
 all();
 where(window.claude
   ? 'ログインしていないため、入力はこの端末だけに保存されます。閉じると消えることがあるので、FAXの前に写真で保存してください。'
