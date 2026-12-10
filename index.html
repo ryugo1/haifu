@@ -88,7 +88,7 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
   <div class="areas" id="fAreas"></div>
   <div class="warn" id="fWarn" hidden></div>
   <button class="main" id="fAdd">追加する</button>
-  <button id="fCancel" hidden>直すのをやめる</button>
+  <button id="fCancel" hidden>編集をやめる</button>
 </div>
 <div id="days"></div>
 
@@ -199,8 +199,8 @@ window.summarize = summarize; // 動作確認用
 
 function areaText(area, total){
   const parts = ['矢','東','百'].filter(a => num(area?.[a])).map(a => mk(a) + num(area[a]));
-  if (total) parts.push(mk('計') + total);
-  return parts.join(' ');
+  // 紙と同じく、計は下の段に右寄せ
+  return parts.join(' ') + (total ? `<div style="text-align:right">${mk('計')}${total}</div>` : '');
 }
 
 // 入力欄は1つ（F）。「追加する」で S.days に入り、一覧は日付順に1行ずつ
@@ -216,7 +216,7 @@ function renderForm(){
   const on = AREAS.filter(a => a in F.area);
   $('fChips').innerHTML = AREAS.map(a => `<button type="button" class="chip" data-a="${a}" aria-pressed="${on.includes(a)}">${a}</button>`).join('');
   $('fAreas').innerHTML = on.map(a => `<div class="area">${mk(a)}<input type="number" inputmode="numeric" min="0" aria-label="${a}の部数" data-ar="${a}" value="${esc(F.area[a])}"></div>`).join('');
-  $('fAdd').textContent = E === null ? '追加する' : '直して保存する';
+  $('fAdd').textContent = E === null ? '追加する' : '編集を保存する';
   $('fCancel').hidden = E === null;
   check();
 }
@@ -231,7 +231,7 @@ function renderDays(){
   $('days').innerHTML = order.length ? order.map(i => { const d = S.days[i]; return `<div class="row${E === i ? ' ed' : ''}" data-i="${i}">
       <div><b>${md(d.date)}（${wday(d.date)}）</b> ${esc(d.item)}<br>
       <small>戸建て ${num(d.house)} ／ マンション ${num(d.mansion)}</small> ${areaText(d.area, num(d.area?.計))}</div>
-      <div class="bt"><button type="button" data-edit>直す</button><button type="button" data-del>消す</button></div>
+      <div class="bt"><button type="button" data-edit>編集</button><button type="button" data-del>消す</button></div>
     </div>`; }).join('') : '<div class="empty">まだありません。上に入れて「追加する」を押してください。</div>';
   $('items').innerHTML = [...new Set(S.days.map(d => d.item?.trim()).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
 }
@@ -299,7 +299,7 @@ $('fChips').addEventListener('click', e => {
 $('fAdd').onclick = () => {
   if (!F.date || !(num(F.house) || num(F.mansion))) { $('fWarn').hidden = false; $('fWarn').textContent = '日付と部数を入れてください'; return; }
   const d = JSON.parse(JSON.stringify(F));
-  const msg = E === null ? `${md(d.date)} を追加しました` : `${md(d.date)} を直しました`;
+  const msg = E === null ? `${md(d.date)} を追加しました` : `${md(d.date)} を編集しました`;
   E === null ? S.days.push(d) : S.days[E] = d;
   E = null; F = newF(d);
   changed(true); renderForm(); toast(msg, null);
