@@ -48,6 +48,7 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 .row small{color:var(--sub);font-size:15px}
 .pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .pick button{min-height:40px;padding:4px 12px;border-radius:20px;border-color:var(--line);font-size:15px}
+.addbox[hidden]{display:none!important}
 .pick button.add,.pick button.ed{border-style:dashed;color:var(--sub)}
 .pick.editing button[data-n]{border-color:var(--red);color:var(--red)}
 .tot{font-size:18px}
@@ -83,7 +84,7 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
   <div class="r3">
     <div><label for="fDate">日付</label><input id="fDate" type="date"></div>
     <div class="wd" id="fWd" aria-label="曜日"></div>
-    <div><label for="fItem">配布物</label><input id="fItem" list="items" placeholder="例：広報いなぎ 11/15号"></div>
+    <div><label for="fItem">配布物</label><input id="fItem" autocomplete="off" placeholder="例：広報いなぎ 11/15号"></div>
   </div>
   <div class="pick" id="fList" data-for="fItem"></div>
   <div class="r2">
@@ -104,12 +105,15 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 <div id="sums"></div>
 
 <h2>併配物</h2>
-<p class="note">日ごとの配布と同じように、日付ごとに入れて「追加する」。期間と部数は自動でまとめます。</p>
+<p class="note">期間（いつから〜いつまで）と部数を入れて「追加する」。同じ併配物は報告書で1行にまとめます。</p>
 <div class="card" id="xform">
   <div class="r3">
-    <div><label for="xDate">日付</label><input id="xDate" type="date"></div>
-    <div class="wd" id="xWd" aria-label="曜日"></div>
-    <div><label for="xName">併配物</label><input id="xName" list="items" placeholder="例：市議会だより"></div>
+    <div><label for="xFrom">いつから</label><input id="xFrom" type="date"></div>
+    <div class="wd" aria-hidden="true">〜</div>
+    <div><label for="xTo">いつまで</label><input id="xTo" type="date"></div>
+  </div>
+  <div>
+    <div><label for="xName">併配物</label><input id="xName" autocomplete="off" placeholder="例：市議会だより"></div>
   </div>
   <div class="pick" id="xList" data-for="xName"></div>
   <div class="r2">
@@ -137,7 +141,6 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 <button class="del" id="clear" style="width:100%;margin-top:24px">この月の入力を全部消す</button>
 </main>
 <div id="toast" role="status"><span id="tmsg"></span><button id="undo">元に戻す</button></div>
-<datalist id="items"></datalist>
 
 <script>
 {
@@ -239,10 +242,9 @@ function renderLists(){
     $(id).classList.toggle('editing', listEdit);
     $(id).innerHTML = LIST.map((n, i) => `<button type="button" data-n="${i}">${listEdit ? '× ' : ''}${esc(n)}</button>`).join('')
       + (listEdit ? '<button type="button" class="ed" data-done>終わる</button>'
-                  : '<button type="button" class="add" data-addl>＋ リストに入れる</button><button type="button" class="ed" data-editl>リストを編集</button>');
+                  : '<button type="button" class="add" data-addl>＋ リストに追加</button><button type="button" class="ed" data-editl>リストを編集</button>');
+    $(id).insertAdjacentHTML('beforeend', `<div class="addbox" hidden style="display:flex;gap:6px;width:100%"><input aria-label="リストに追加する名前" placeholder="新しい名前"><button type="button" data-addok>追加</button></div>`);
   }
-  const used = [...S.days.map(d => d.item), ...S.extras.map(x => x.name)].map(n => n?.trim()).filter(Boolean);
-  $('items').innerHTML = [...new Set([...LIST, ...used])].map(n => `<option value="${esc(n)}">`).join('');
 }
 function onList(e){
   const box = e.currentTarget, input = $(box.dataset.for), t = e.target.closest('button'); if (!t) return;
@@ -251,16 +253,20 @@ function onList(e){
     if (listEdit) { const [gone] = LIST.splice(i, 1); saveList(); toast(`「${gone}」をリストから消しました`, () => { LIST.splice(i, 0, gone); saveList(); }); return; }
     input.value = LIST[i]; input.dispatchEvent(new Event('input', { bubbles: true })); input.focus(); return;
   }
-  if ('addl' in t.dataset) {
-    const v = input.value.trim();
-    if (!v) return toast('先に配布物の欄に名前を入れてください', null);
+  const ab = box.querySelector('.addbox');
+  if ('addl' in t.dataset) { ab.hidden = false; ab.style.display = 'flex'; ab.querySelector('input').focus(); return; }
+  if ('addok' in t.dataset) {
+    const v = ab.querySelector('input').value.trim();
+    if (!v) return ab.querySelector('input').focus();
     if (!LIST.includes(v)) { LIST.push(v); saveList(); }
-    return toast(`「${v}」をリストに入れました`, null);
+    input.value = v; input.dispatchEvent(new Event('input', { bubbles: true }));
+    return toast(`「${v}」をリストに追加しました`, null);
   }
   if ('editl' in t.dataset) { listEdit = true; renderLists(); }
   if ('done' in t.dataset) { listEdit = false; renderLists(); }
 }
 $('fList').addEventListener('click', onList);
+for (const id of ['fList', 'xList']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.addbox')) { e.preventDefault(); e.target.closest('.addbox').querySelector('[data-addok]').click(); } });
 $('xList').addEventListener('click', onList);
 
 // 入力欄は1つ（F）。「追加する」で S.days に入り、一覧は日付順に1行ずつ
@@ -269,7 +275,7 @@ function newF(keep){
   let date = today();
   if (!date.startsWith(ym)) date = ym + '-01';
   if (keep?.date) { const d = new Date(keep.date + 'T00:00'); d.setDate(d.getDate() + 1); const n = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; if (n.startsWith(ym)) date = n; }
-  return { date, item: keep?.item || S.days[S.days.length - 1]?.item || '', house: '', mansion: '', area: {} };
+  return { date, item: '', house: '', mansion: '', area: {} };
 }
 function renderForm(){
   $('fDate').value = F.date; $('fItem').value = F.item; $('fHouse').value = F.house; $('fMansion').value = F.mansion;
@@ -313,17 +319,19 @@ function renderRest(){
 // 併配物: 日付ごとに追加。名前ごとに期間（最初〜最後の日）と部数を自動でまとめる
 let X, XE = null;
 const pkey = n => '併:' + n;
-function newX(keep){
-  return { date: keep?.date || F?.date || today(), name: keep?.name || '', count: '', note: '' };
+function newX(){
+  const d = F?.date || today();
+  return { from: d, to: d, name: '', count: '', note: '' };
 }
+const xf = x => x.from || x.date || '', xt = x => x.to || x.date || x.from || ''; // 前の形式（1日だけ）も読む
 function sumExtras(){
   const out = [], by = {};
-  for (const x of [...S.extras].sort((a, b) => (a.date || '').localeCompare(b.date || ''))) {
+  for (const x of [...S.extras].sort((a, b) => xf(a).localeCompare(xf(b)))) {
     const name = (x.name || '').trim(); if (!name) continue;
     let g = by[name];
-    if (!g) out.push(g = by[name] = { name, from: x.date, to: x.date, count: 0, notes: [], old: x.period || '' });
-    if (x.date && (!g.from || x.date < g.from)) g.from = x.date;
-    if (x.date && (!g.to || x.date > g.to)) g.to = x.date;
+    if (!g) out.push(g = by[name] = { name, from: xf(x), to: xt(x), count: 0, notes: [], old: x.period || '' });
+    if (xf(x) && (!g.from || xf(x) < g.from)) g.from = xf(x);
+    if (xt(x) && (!g.to || xt(x) > g.to)) g.to = xt(x);
     g.count += num(x.count);
     if (x.note && !g.notes.includes(x.note)) g.notes.push(x.note);
   }
@@ -331,16 +339,15 @@ function sumExtras(){
   return out;
 }
 function renderXForm(){
-  $('xDate').value = X.date; $('xName').value = X.name; $('xCount').value = X.count; $('xNote').value = X.note;
-  $('xWd').textContent = wday(X.date);
+  $('xFrom').value = X.from; $('xTo').value = X.to; $('xName').value = X.name; $('xCount').value = X.count; $('xNote').value = X.note;
   $('xAdd').textContent = XE === null ? '追加する' : '編集を保存する';
   $('xCancel').hidden = XE === null;
   $('xWarn').hidden = true;
 }
 function renderExtras(){
-  const order = S.extras.map((x, i) => i).sort((a, b) => (S.extras[a].date || '').localeCompare(S.extras[b].date || ''));
+  const order = S.extras.map((x, i) => i).sort((a, b) => xf(S.extras[a]).localeCompare(xf(S.extras[b])));
   $('extras').innerHTML = order.map(i => { const x = S.extras[i]; return `<div class="row${XE === i ? ' ed' : ''}" data-x="${i}">
-      <div><b>${x.date ? `${md(x.date)}（${wday(x.date)}）` : esc(x.period || '')}</b> ${esc(x.name)}<br><small>${num(x.count)} 部${x.note ? ' ／ ' + esc(x.note) : ''}</small></div>
+      <div><b>${xf(x) ? (xf(x) === xt(x) ? `${md(xf(x))}（${wday(xf(x))}）` : `${md(xf(x))}〜${md(xt(x))}`) : esc(x.period || '')}</b> ${esc(x.name)}<br><small>${num(x.count)} 部${x.note ? ' ／ ' + esc(x.note) : ''}</small></div>
       <div class="bt"><button type="button" data-xedit>編集</button><button type="button" data-xdel>消す</button></div>
     </div>`; }).join('');
   const g = sumExtras();
@@ -408,23 +415,24 @@ $('days').addEventListener('click', e => {
 });
 $('sums').addEventListener('input', e => { if (e.target.dataset.p) { S.periods[e.target.dataset.p] = e.target.value; save(); $('sheet').innerHTML = sheet(summarize(S.days)); } });
 $('xform').addEventListener('input', e => {
-  const k = { xDate: 'date', xName: 'name', xCount: 'count', xNote: 'note' }[e.target.id];
+  const k = { xFrom: 'from', xTo: 'to', xName: 'name', xCount: 'count', xNote: 'note' }[e.target.id];
   if (k) X[k] = e.target.value;
-  $('xWd').textContent = wday(X.date);
+  if (k === 'from' && (!X.to || X.to < X.from)) { X.to = X.from; $('xTo').value = X.to; } // 終わりは始まりより前にしない
 });
 $('xAdd').onclick = () => {
-  if (!X.date || !X.name.trim() || !num(X.count)) { $('xWarn').hidden = false; $('xWarn').textContent = '日付と併配物と部数を入れてください'; return; }
-  const x = JSON.parse(JSON.stringify(X)); delete x.period;
-  const msg = `${md(x.date)} ${x.name} を${XE === null ? '追加' : '編集'}しました`;
+  if (!X.from || !X.name.trim() || !num(X.count)) { $('xWarn').hidden = false; $('xWarn').textContent = '期間と併配物と部数を入れてください'; return; }
+  if (X.to && X.to < X.from) { $('xWarn').hidden = false; $('xWarn').textContent = '「いつまで」が「いつから」より前になっています'; return; }
+  const x = JSON.parse(JSON.stringify(X)); delete x.period; delete x.date; x.to ||= x.from;
+  const msg = `${x.name} を${XE === null ? '追加' : '編集'}しました`;
   XE === null ? S.extras.push(x) : S.extras[XE] = x;
-  XE = null; X = newX(x);
+  XE = null; X = newX();
   changed(true); renderXForm(); toast(msg, null);
 };
 $('xCancel').onclick = () => { XE = null; X = newX(); renderXForm(); renderExtras(); };
 $('extras').addEventListener('click', e => {
   const c = e.target.closest('[data-x]'); if (!c) return;
   const i = +c.dataset.x;
-  if (e.target.closest('[data-xedit]')) { XE = i; X = Object.assign(newX(), JSON.parse(JSON.stringify(S.extras[i]))); renderXForm(); renderExtras(); $('xform').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  if (e.target.closest('[data-xedit]')) { XE = i; const o = S.extras[i]; X = Object.assign(newX(), JSON.parse(JSON.stringify(o)), { from: xf(o) || newX().from, to: xt(o) || newX().to }); renderXForm(); renderExtras(); $('xform').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (e.target.closest('[data-xdel]')) {
     const [gone] = S.extras.splice(i, 1);
     if (XE !== null) { XE = null; X = newX(); renderXForm(); }
