@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>配布報告書</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="配布報告書">
+<meta name="claude:search" content="ポスティング・広報紙配布の月次「配布報告書」を手書きの代わりにスマホで入力するフォーム。日ごとに配布物・戸建て/マンションの部数・地区ごとの部数を入れると、配布物ごとの合計が自動で出て、紙の報告書と同じ形の表で保存・印刷できる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: やさしく実用的。年配の方が迷わない大きな文字とボタン。
+   IDEA: 紙の配布報告書そのもの。地区は朱色の丸印（はんこ）。
+   PICTURE: 入力カードの列と、最後に紙と同じ報告書の表。
+   COLOUR and TYPE: 白い紙・墨の黒・朱色の印。Zen Kaku Gothic New。
+   LAYOUT: 一列。上から 日ごと → 合計(自動) → 併配物 → その他 → 報告書。 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#16150f);--paper:light-dark(#fff,#211f19);--ink:light-dark(#1c1b18,#ece9e1);--sub:light-dark(#6b675e,#a8a397);--line:light-dark(#d9d5cc,#3a372f);--red:light-dark(#c8371f,#ff7a5c);--redbg:light-dark(#fdeee9,#3a1f18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:auto;padding:16px max(4vw,12px) 80px}
+h1{font-size:34px;line-height:1.1;margin:8px 0 12px}
+h2{font-size:22px;margin:32px 0 4px}
+.note{color:var(--sub);font-size:15px;margin:0 0 12px}
+.head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px}
+label{display:block;font-size:15px;color:var(--sub)}
+input,textarea,select{font:inherit;font-size:18px;color:var(--ink);background:var(--paper);border:1.5px solid var(--line);border-radius:10px;padding:9px 10px;width:100%;min-height:48px}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+input[type=number]{text-align:right}
+button{font:inherit;min-height:48px;border-radius:12px;border:1.5px solid var(--ink);background:var(--paper);color:var(--ink);padding:8px 16px;cursor:pointer}
+button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;font-size:19px}
+.card{background:var(--paper);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;display:grid;gap:10px}
+.r2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.r3{display:grid;grid-template-columns:minmax(0,1.3fr) 3.2em minmax(0,2fr);gap:10px;align-items:end}
+.wd{font-size:22px;font-weight:700;text-align:center;padding-bottom:8px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{width:52px;height:52px;border-radius:50%;border:2px solid var(--red);color:var(--red);background:transparent;font-size:22px;font-weight:700;padding:0}
+.chip[aria-pressed=true]{background:var(--red);color:#fff}
+.areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.area{display:flex;align-items:center;gap:6px}
+.mk{display:inline-block;text-align:center;vertical-align:middle;width:1.6em;height:1.6em;line-height:1.45em;border:1.5px solid var(--red);color:var(--red);border-radius:50%;font-weight:700;font-size:.85em;flex:none;margin-inline-end:2px}
+.warn{color:var(--red);background:var(--redbg);border-radius:8px;padding:6px 10px;font-size:15px}
+.del{border-color:var(--line);color:var(--sub);justify-self:end;min-height:40px;font-size:15px}
+.sum{background:var(--paper);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.sum b{font-size:19px}
+.sum .n{font-size:20px;font-weight:700}
+.empty{color:var(--sub);padding:16px;border:1.5px dashed var(--line);border-radius:14px;text-align:center}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:none;gap:10px;align-items:center;z-index:9}
+#toast button{min-height:40px;background:var(--bg);color:var(--ink)}
+.sheetwrap{overflow-x:auto;background:#fff;border-radius:6px;margin-top:10px}
+.sheet{color:#000;background:#fff;width:720px;padding:20px;font-size:12px}
+.sheet table{border-collapse:collapse;width:100%;margin-top:6px;table-layout:fixed}
+.sheet th,.sheet td{border:var(--bw,1px) solid #000;padding:2px 4px;height:22px}
+.sheet th{font-weight:400;background:#f2f2f2}
+.sheet .r{text-align:right;white-space:nowrap}
+.sheet .mk{border:var(--bw,1px) solid #000;color:#000;width:1.6em;height:1.6em;line-height:1.45em;font-size:.85em}
+@media(max-width:600px){h1{font-size:30px}.head{grid-template-columns:minmax(0,1fr)}.r3{grid-template-columns:minmax(0,1fr) 2.5em}.r3>div:last-child{grid-column:1/-1}}
+@media(prefers-reduced-motion:no-preference){.card{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<main>
+<h1>配布報告書</h1>
+<div class="head">
+  <div><label for="ym">月度</label><input id="ym" type="month"></div>
+  <div><label for="nm">氏名</label><input id="nm" autocomplete="name"></div>
+</div>
+
+<h2>日ごとの配布</h2>
+<p class="note">丸い印（東・矢・百・計）を押すと、その地区の部数を入れる欄が出ます。</p>
+<div id="days"></div>
+<button class="main" id="addDay">＋ 配布を追加</button>
+
+<h2>配布物ごとの合計</h2>
+<p class="note">上の入力から自動で計算します。期間だけ書き換えられます。</p>
+<div id="sums"></div>
+
+<h2>併配物</h2>
+<div id="extras"></div>
+<button id="addEx">＋ 併配物を追加</button>
+
+<h2>その他の報告事項等</h2>
+<textarea id="memo" rows="4"></textarea>
+<button class="main" id="keep" style="margin-top:16px">入力を保存する</button>
+
+<h2>報告書</h2>
+<p class="note">紙と同じ形です。写真で保存するか、印刷用に保存して印刷・FAXしてください。小さいときは指で広げて見られます。</p>
+<button class="main" id="photo">写真で保存する</button>
+<div id="shot" hidden style="margin-top:10px"><button class="main" id="shareNow" hidden style="margin-bottom:8px">写真アプリに保存する</button><p class="warn" id="shotHelp">下の画像を長押しして「写真に保存」（Androidは「画像をダウンロード」）を選んでください。</p><img alt="報告書の写真" style="width:100%;border:1px solid var(--line);background:#fff"><button id="shotClose" style="width:100%;margin-top:8px">閉じる</button></div>
+<button id="save" hidden style="width:100%;margin-top:8px">印刷用に保存する</button>
+<div class="sheetwrap"><div class="sheet" id="sheet"></div></div>
+<p class="note" id="where"></p>
+<button class="del" id="clear" style="width:100%;margin-top:24px">この月の入力を全部消す</button>
+</main>
+<div id="toast" role="status"><span id="tmsg"></span><button id="undo">元に戻す</button></div>
+<datalist id="items"></datalist>
+
+<script>
+{
+const AREAS = ['東','矢','百','計'];
+const WD = '日月火水木金土';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : 0; };
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const md = s => { if (!s) return ''; const [, m, d] = s.split('-'); return `${+m}/${+d}`; };
+const wday = s => s ? WD[new Date(s + 'T00:00').getDay()] : '';
+const mk = a => `<span class="mk">${a}</span>`;
+
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+
+let ym = store.get('haifu:last') || today().slice(0, 7);
+let S;
+const blank = () => ({ days: [], periods: {}, extras: [], memo: '' });
+function load(){ S = Object.assign(blank(), store.get('haifu:' + ym)); }
+// 保存先: ログイン中はClaudeのアカウント（db）。共有リンクのブラウザ保存は閉じると消えることがあるため
+let DB = null, UID = null, ready = false, wq = Promise.resolve(), wt;
+const ref = () => DB.collection('data/users/' + UID).doc(ym);
+const where = t => { $('where').textContent = t; };
+function save(){
+  store.set('haifu:' + ym, S); store.set('haifu:last', ym);
+  if (DB && ready) { clearTimeout(wt); wt = setTimeout(push, 600); }
+}
+function push(){
+  clearTimeout(wt);
+  const data = JSON.parse(JSON.stringify(S));
+  return wq = wq.then(() => ref().set(data)).then(
+    () => { where('入力はClaudeのアカウントに保存されています。閉じても消えません。'); return true; },
+    () => { where('保存できませんでした。電波のある所で「入力を保存する」を押してください。'); return false; });
+}
+async function pull(){
+  if (!DB) return;
+  ready = false;
+  const want = ym, prevName = S.name;
+  let tm;
+  try {
+    const snap = await Promise.race([ref().get(), new Promise((_, ng) => tm = setTimeout(() => ng('timeout'), 10000))]);
+    clearTimeout(tm);
+    if (want !== ym) return;
+    if (snap.exists) {
+      S = Object.assign(blank(), JSON.parse(JSON.stringify(snap.data())));
+      S.name ||= prevName;
+      $('memo').value = S.memo; $('nm').value = S.name ?? '';
+      all(); ready = true;
+      where('入力はClaudeのアカウントに保存されています。閉じても消えません。');
+    } else if (!snap.metadata?.fromCache) {
+      ready = true; // まだ保存がない月。この端末に入力があればアカウントへ移す
+      if (S.days.length || S.extras.length || S.memo) push();
+      else where('入力はClaudeのアカウントに保存されます。閉じても消えません。');
+    } else where('読み込めませんでした。電波のある所で開き直してください。');
+  } catch { clearTimeout(tm); where('読み込めませんでした。電波のある所で開き直してください。'); }
+}
+
+// 配布物ごとの合計: 名前（"〃"は前の行と同じ）ごとに戸建て・マンション・地区を足す
+function summarize(days){
+  const out = [], by = {};
+  let prev = '';
+  for (const d of [...days].sort((a, b) => (a.date || '').localeCompare(b.date || ''))) {
+    const name = (!d.item || /^[〃"″]$/.test(d.item.trim())) ? prev : d.item.trim();
+    prev = name;
+    if (!name) continue;
+    let g = by[name];
+    if (!g) out.push(g = by[name] = { name, from: d.date, to: d.date, house: 0, mansion: 0, area: { 矢: 0, 東: 0, 百: 0 } });
+    if (d.date && (!g.from || d.date < g.from)) g.from = d.date;
+    if (d.date && (!g.to || d.date > g.to)) g.to = d.date;
+    g.house += num(d.house); g.mansion += num(d.mansion);
+    for (const a of ['矢','東','百']) g.area[a] += num(d.area?.[a]);
+  }
+  for (const g of out) g.total = g.house + g.mansion;
+  return out;
+}
+window.summarize = summarize; // 動作確認用
+
+function areaText(area, total){
+  const parts = ['矢','東','百'].filter(a => num(area?.[a])).map(a => mk(a) + num(area[a]));
+  if (total) parts.push(mk('計') + total);
+  return parts.join(' ');
+}
+
+function renderDays(){
+  $('days').innerHTML = S.days.length ? S.days.map((d, i) => {
+    const on = AREAS.filter(a => d.area && a in d.area);
+    return `<div class="card" data-i="${i}">
+      <div class="r3">
+        <div><label for="dt${i}">日付</label><input id="dt${i}" type="date" data-k="date" value="${esc(d.date)}"></div>
+        <div class="wd" aria-label="曜日">${wday(d.date)}</div>
+        <div><label for="it${i}">配布物</label><input id="it${i}" list="items" data-k="item" value="${esc(d.item)}" placeholder="例：広報いなぎ 11/15号"></div>
+      </div>
+      <div class="r2">
+        <div><label for="hs${i}">戸建て・アパート等</label><input id="hs${i}" type="number" inputmode="numeric" min="0" data-k="house" value="${esc(d.house)}"></div>
+        <div><label for="ms${i}">マンション</label><input id="ms${i}" type="number" inputmode="numeric" min="0" data-k="mansion" value="${esc(d.mansion)}"></div>
+      </div>
+      <div><label>備考（地区ごとの部数）</label>
+        <div class="chips">${AREAS.map(a => `<button type="button" class="chip" data-a="${a}" aria-pressed="${on.includes(a)}">${a}</button>`).join('')}</div>
+      </div>
+      ${on.length ? `<div class="areas">${on.map(a => `<div class="area">${mk(a)}<input type="number" inputmode="numeric" min="0" aria-label="${a}の部数" data-ar="${a}" value="${esc(d.area[a])}"></div>`).join('')}</div>` : ''}
+      <div class="warn" hidden></div>
+      <button type="button" class="del" data-del>この日を消す</button>
+    </div>`;
+  }).join('') : '<div class="empty">まだありません。「＋ 配布を追加」から入れてください。</div>';
+  $('items').innerHTML = [...new Set(S.days.map(d => d.item?.trim()).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
+}
+
+function warn(c, d){
+  const got = ['東','矢','百'].reduce((s, a) => s + num(d.area?.[a]), 0), want = num(d.house) + num(d.mansion);
+  const w = c.querySelector('.warn');
+  w.hidden = !(got && want && got !== want);
+  w.textContent = `地区の合計 ${got} 部と、戸建て＋マンション ${want} 部が合っていません`;
+  c.querySelector('.wd').textContent = wday(d.date);
+}
+
+function renderRest(){
+  const sums = summarize(S.days);
+  $('sums').innerHTML = sums.length ? sums.map(g => `<div class="sum">
+      <b>${esc(g.name)}</b>
+      <label for="p-${esc(g.name)}" style="margin-top:6px">期間</label>
+      <input id="p-${esc(g.name)}" data-p="${esc(g.name)}" value="${esc(S.periods[g.name] ?? `${md(g.from)} ― ${md(g.to)}`)}">
+      <div style="margin-top:8px">戸建て・アパート等 <span class="n">${g.house}</span> 部 ／ マンション <span class="n">${g.mansion}</span> 部</div>
+      <div>${areaText(g.area, g.total)}</div>
+    </div>`).join('') : '<div class="empty">日ごとの配布を入れると、ここに合計が出ます。</div>';
+
+  $('sheet').innerHTML = sheet(sums);
+}
+
+function renderExtras(){
+  $('extras').innerHTML = S.extras.map((x, i) => `<div class="card" data-x="${i}">
+      <div><label for="xn${i}">併配物</label><input id="xn${i}" data-xk="name" value="${esc(x.name)}" placeholder="例：市議会だより"></div>
+      <div class="r2">
+        <div><label for="xp${i}">期間</label><input id="xp${i}" data-xk="period" value="${esc(x.period)}" placeholder="11/12 ― 11/15"></div>
+        <div><label for="xc${i}">配布部数</label><input id="xc${i}" type="number" inputmode="numeric" min="0" data-xk="count" value="${esc(x.count)}"></div>
+      </div>
+      <div><label for="xm${i}">備考</label><input id="xm${i}" data-xk="note" value="${esc(x.note)}"></div>
+      <button type="button" class="del" data-xdel>この併配物を消す</button>
+    </div>`).join('');
+}
+
+// 紙の報告書と同じ並び（日ごと → 配布物ごと → 併配物 → その他）
+function sheet(sums){
+  const [y, m] = ym.split('-');
+  const pr = a => `<td>戸建て・アパート等</td><td class="r">${a || ''} 部</td>`;
+  const days = [...S.days].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const dRows = days.map(d => `<tr><td rowspan="2" class="r">${d.date ? +d.date.slice(8) : ''}</td><td rowspan="2">${wday(d.date)}</td><td rowspan="2">${esc(d.item)}</td>${pr(num(d.house))}<td rowspan="2">${areaText(d.area, num(d.area?.計))}</td></tr><tr><td>マンション</td><td class="r">${num(d.mansion) || ''} 部</td></tr>`);
+  const sRows = sums.map(g => `<tr><td rowspan="2">${esc(g.name)}</td><td rowspan="2">${esc(S.periods[g.name] ?? `${md(g.from)} ― ${md(g.to)}`)}</td>${pr(g.house)}<td rowspan="2">${areaText(g.area, g.total)}</td></tr><tr><td>マンション</td><td class="r">${g.mansion || ''} 部</td></tr>`);
+  // 紙と同じ行数（日ごと12・配布物6・併配物4）まで空行で埋める。超えたら行を増やす
+  const fill = (rows, n, b) => rows.concat(Array(Math.max(0, n - rows.length)).fill(b)).join('');
+  const b2 = c => `<tr>${'<td rowspan="2"></td>'.repeat(c)}<td>戸建て・アパート等</td><td class="r">部</td><td rowspan="2"></td></tr><tr><td>マンション</td><td class="r">部</td></tr>`;
+  const xRows = S.extras.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.period)}</td><td class="r">${num(x.count) || ''} 部</td><td>${esc(x.note)}</td></tr>`);
+  return `<div style="display:flex;justify-content:space-between;align-items:end">
+      <div>${y ? `${+m} 月度` : ''}</div><div style="font-size:16px">配布報告書</div><div>FAX：042-366-8384<br>氏名：${esc(S.name ?? store.get('haifu:name') ?? '')}</div></div>
+    <table><colgroup><col style="width:5%"><col style="width:6%"><col style="width:27%"><col style="width:18%"><col style="width:14%"><col style="width:30%"></colgroup><tr><th>日</th><th>曜日</th><th>配布物</th><th>分類</th><th>配布部数</th><th>備考</th></tr>${fill(dRows, 12, b2(3))}</table>
+    <table><colgroup><col style="width:22%"><col style="width:16%"><col style="width:18%"><col style="width:14%"><col style="width:30%"></colgroup><tr><th>配布物</th><th>期間</th><th>分類</th><th>配布部数</th><th>備考（町丁ごとの部数）</th></tr>${fill(sRows, 6, b2(2))}</table>
+    <table><colgroup><col style="width:22%"><col style="width:16%"><col style="width:18%"><col style="width:44%"></colgroup><tr><th>併配物</th><th>期間</th><th>配布部数</th><th>備考</th></tr>${fill(xRows, 4, '<tr><td></td><td></td><td class="r">部</td><td></td></tr>')}</table>
+    <table><tr><td style="height:70px;vertical-align:top">《その他の報告事項等》<br>${esc(S.memo).replace(/\n/g, '<br>')}</td></tr></table>`;
+}
+
+function all(){ renderDays(); document.querySelectorAll('#days [data-i]').forEach(c => warn(c, S.days[c.dataset.i])); renderExtras(); renderRest(); }
+function changed(full){ save(); full ? all() : renderRest(); }
+
+// 入力
+$('days').addEventListener('input', e => {
+  const c = e.target.closest('[data-i]'); if (!c) return;
+  const d = S.days[c.dataset.i];
+  if (e.target.dataset.k) d[e.target.dataset.k] = e.target.value;
+  if (e.target.dataset.ar) d.area[e.target.dataset.ar] = e.target.value;
+  warn(c, d);
+  changed(false);
+});
+$('days').addEventListener('click', e => {
+  const c = e.target.closest('[data-i]'); if (!c) return;
+  const i = +c.dataset.i, d = S.days[i];
+  const chip = e.target.closest('[data-a]');
+  if (chip) { d.area ||= {}; const a = chip.dataset.a; a in d.area ? delete d.area[a] : d.area[a] = ''; changed(true); return; }
+  if (e.target.closest('[data-del]')) { const [gone] = S.days.splice(i, 1); changed(true); toast('1日分を消しました', () => { S.days.splice(i, 0, gone); changed(true); }); }
+});
+$('addDay').onclick = () => {
+  const last = S.days[S.days.length - 1];
+  let date = today();
+  if (!date.startsWith(ym)) date = ym + '-01';
+  S.days.push({ date, item: last?.item || '', house: '', mansion: '', area: {} });
+  changed(true);
+  $('dt' + (S.days.length - 1))?.focus();
+};
+$('sums').addEventListener('input', e => { if (e.target.dataset.p) { S.periods[e.target.dataset.p] = e.target.value; save(); $('sheet').innerHTML = sheet(summarize(S.days)); } });
+$('extras').addEventListener('input', e => { const c = e.target.closest('[data-x]'); if (c && e.target.dataset.xk) { S.extras[c.dataset.x][e.target.dataset.xk] = e.target.value; changed(false); } });
+$('extras').addEventListener('click', e => {
+  const c = e.target.closest('[data-x]');
+  if (c && e.target.closest('[data-xdel]')) { const i = +c.dataset.x, [gone] = S.extras.splice(i, 1); changed(true); toast('併配物を消しました', () => { S.extras.splice(i, 0, gone); changed(true); }); }
+});
+$('addEx').onclick = () => { S.extras.push({ name: '', period: '', count: '', note: '' }); changed(true); };
+$('memo').oninput = e => { S.memo = e.target.value; changed(false); };
+$('nm').oninput = e => { store.set('haifu:name', e.target.value); S.name = e.target.value; changed(false); };
+$('ym').onchange = e => { if (!e.target.value) return; const nm = S.name; ym = e.target.value; store.set('haifu:last', ym); load(); S.name ||= nm; $('memo').value = S.memo; all(); pull(); };
+
+// 全部消す: 1回目は確認、2回目で消す。消した後も「元に戻す」が出る
+const CL = 'この月の入力を全部消す';
+$('clear').onclick = () => {
+  const b = $('clear');
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'もう一度押すと全部消えます'; setTimeout(() => { delete b.dataset.sure; b.textContent = CL; }, 4000); return; }
+  delete b.dataset.sure; b.textContent = CL;
+  const old = S;
+  S = Object.assign(blank(), { name: old.name });
+  $('memo').value = '';
+  changed(true);
+  toast('この月の入力を消しました', () => { S = old; $('memo').value = S.memo; changed(true); });
+};
+
+let undoFn, tt;
+function toast(msg, fn){ undoFn = fn; $('undo').hidden = !fn; $('tmsg').textContent = msg; $('toast').style.display = 'flex'; clearTimeout(tt); tt = setTimeout(() => $('toast').style.display = 'none', 6000); }
+// 入力は打つたびに自動保存されているが、安心のために押して確かめられるボタン
+$('keep').onclick = async () => {
+  if (DB && ready) { toast((await push()) ? '保存しました' : '保存できませんでした。電波のある所でもう一度押してください', null); return; }
+  save();
+  if (DB) return toast('読み込み中です。少し待ってからもう一度押してください', null);
+  if (!store.get('haifu:' + ym)) return toast('保存できませんでした。報告書を写真で保存してください', null);
+  toast(window.claude ? 'この端末に保存しました（ログインしていないため、閉じると消えることがあります）' : '保存しました', null);
+};
+$('undo').onclick = () => { $('toast').style.display = 'none'; undoFn?.(); };
+
+// スマホでも報告書が1画面の幅に収まるよう縮める（スクショ1枚で全部写る）
+// 縮めると1pxの罫線がスマホで消えるので、縮めた分だけ線を太くする
+const fit = () => { const z = Math.min(1, $('sheet').parentElement.clientWidth / 720); $('sheet').style.zoom = z; $('sheet').style.setProperty('--bw', (1 / z) + 'px'); };
+const fitRo = new ResizeObserver(fit); fitRo.observe($('sheet').parentElement);
+
+load();
+$('ym').value = ym;
+$('nm').value = S.name ?? store.get('haifu:name') ?? '';
+$('memo').value = S.memo;
+all();
+where(window.claude
+  ? 'ログインしていないため、入力はこの端末だけに保存されます。閉じると消えることがあるので、FAXの前に写真で保存してください。'
+  : '入力はこのスマホに自動で保存されます。ホーム画面に追加して使うと、より消えにくくなります。');
+Promise.all([window.claude?.use?.('db'), window.claude?.use?.('user')]).then(async ([db, user]) => {
+  if (!db || !user) return;
+  UID = await user.id();
+  if (!UID) return;
+  DB = db;
+  where('読み込み中…');
+  pull();
+}).catch(() => {});
+
+// 印刷用ファイル（A4・開いて印刷するだけ）
+// 報告書を画像にする（html2canvasはボタンを押したときだけ読み込む）
+function lib(){
+  return window.html2canvas ? Promise.resolve() : new Promise((ok, ng) => {
+    const t = document.createElement('script');
+    t.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    t.onload = ok; t.onerror = ng; document.head.appendChild(t);
+  });
+}
+async function photo(){
+  await lib();
+  const el = $('sheet');
+  el.style.zoom = 1; el.style.setProperty('--bw', '1px'); // 縮小表示のままだと画像が小さくなるので、撮る間だけ元の大きさに
+  try {
+    const c = await html2canvas(el, { scale: 2, backgroundColor: '#fff' });
+    return await new Promise(r => c.toBlob(r, 'image/png'));
+  } finally { fit(); }
+}
+window.photo = photo; // 動作確認用
+
+// 写真で保存: 保存機能が使える画面ではファイル保存、使えない画面（共有リンクなど）では画像を出して長押しで保存
+let DL = null;
+$('photo').onclick = async () => {
+  const b = $('photo'); b.disabled = true; b.textContent = '写真を作っています…';
+  try {
+    const blob = await photo();
+    if (DL) {
+      try { await DL.save({ filename: `配布報告書_${ym}.png`, data: blob }); return; }
+      catch (e) { if (e?.code === 'declined') return; }
+    }
+    // スマホの共有メニュー（「画像を保存」で写真アプリへ）。画像作りに時間がかかると拒否されるので、その時は押し直しボタンを出す
+    const file = new File([blob], `配布報告書_${ym}.png`, { type: 'image/png' });
+    let canShare = false;
+    try { canShare = !!navigator.canShare?.({ files: [file] }); } catch {}
+    if (canShare) {
+      try { await navigator.share({ files: [file] }); return; }
+      catch (e) { if (e?.name === 'AbortError') return; }
+      $('shareNow').hidden = false;
+      $('shareNow').onclick = () => navigator.share({ files: [file] }).catch(() => {});
+    }
+    const url = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+    $('shot').querySelector('img').src = url;
+    $('shot').hidden = false;
+    $('shot').scrollIntoView({ block: 'start' });
+  } catch { $('where').textContent = '写真を作れませんでした。電波のある所でもう一度押すか、画面を撮って使ってください。'; }
+  finally { b.disabled = false; b.textContent = '写真で保存する'; }
+};
+$('shotClose').onclick = () => { $('shot').hidden = true; };
+
+window.claude?.use?.('downloads').then(dl => {
+  if (!dl) return;
+  DL = dl;
+  $('save').hidden = false;
+  $('save').onclick = async () => {
+    const html = `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>配布報告書 ${ym}</title><style>@page{size:A4;margin:12mm}body{font-family:sans-serif;margin:0}.sheet{font-size:12px}.sheet table{border-collapse:collapse;width:100%;margin-top:6px;table-layout:fixed}.sheet th,.sheet td{border:1px solid #000;padding:2px 4px;height:22px}.sheet th{font-weight:400;background:#f2f2f2}.r{text-align:right;white-space:nowrap}.mk{display:inline-block;text-align:center;vertical-align:middle;width:1.6em;height:1.6em;line-height:1.45em;border:1px solid #000;border-radius:50%;font-size:.85em;margin-right:2px}</style></head><body><div class="sheet">${$('sheet').innerHTML}</div></body></html>`;
+    try { await dl.save({ filename: `配布報告書_${ym}.html`, data: html }); } catch { $('where').textContent = '保存できませんでした。画面を撮って使ってください。'; }
+  };
+}).catch(() => {});
+}
+</script>
+</body>
+</html>
