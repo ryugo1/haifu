@@ -61,6 +61,7 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 .sum{background:var(--paper);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
 .sum b{font-size:19px}
 .sum .n{font-size:20px;font-weight:700}
+.per{margin-top:8px}
 .empty{color:var(--sub);padding:16px;border:1.5px dashed var(--line);border-radius:14px;text-align:center}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:none;gap:10px;align-items:center;z-index:9}
 #toast{width:max-content;max-width:min(92vw,440px)}
@@ -107,7 +108,7 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 <div id="days"></div>
 
 <h2>配布物ごとの合計</h2>
-<p class="note">上の入力から自動で計算します。期間だけ書き換えられます。</p>
+<p class="note">上の入力から自動で計算します。期間はいつから〜いつまでを選んで変えられます。</p>
 <div id="sums"></div>
 
 <h2>併配物</h2>
@@ -315,12 +316,30 @@ function renderDays(){
     </div>`; }).join('') : '<div class="empty">まだありません。上に入れて「追加する」を押してください。</div>';
 }
 
+// 期間: 自動（最初〜最後の日）か、自分で選んだ {from,to}。前の形式（文字）もそのまま出す
+function per(key, from, to){
+  const v = S.periods[key];
+  if (typeof v === 'string') return { from, to, text: v };
+  if (v) ({ from, to } = v);
+  return { from, to, text: from ? `${md(from)} ― ${md(to)}` : '' };
+}
+const perInputs = (key, from, to) => { const p = per(key, from, to); return `<div class="r3 per" data-pk="${esc(key)}">
+      <div><label>期間：いつから</label><input type="date" value="${p.from}"></div><div class="wd" aria-hidden="true">〜</div>
+      <div><label>いつまで</label><input type="date" value="${p.to}"></div></div>`; };
+function onPer(e){
+  const box = e.target.closest('.per'); if (!box) return;
+  const [f, t] = box.querySelectorAll('input');
+  if (e.target === f && (!t.value || t.value < f.value)) t.value = f.value; // 終わりは始まりより前にしない
+  if (t.value && f.value && t.value < f.value) f.value = t.value;
+  S.periods[box.dataset.pk] = { from: f.value, to: t.value || f.value };
+  save(); $('sheet').innerHTML = sheet(summarize(S.days));
+}
+
 function renderRest(){
   const sums = summarize(S.days);
   $('sums').innerHTML = sums.length ? sums.map(g => `<div class="sum">
       <b>${esc(g.name)}</b>
-      <label for="p-${esc(g.name)}" style="margin-top:6px">期間</label>
-      <input id="p-${esc(g.name)}" data-p="${esc(g.name)}" value="${esc(S.periods[g.name] ?? `${md(g.from)} ― ${md(g.to)}`)}">
+      ${perInputs(g.name, g.from, g.to)}
       <div style="margin-top:8px">戸建て・アパート等 <span class="n">${g.house}</span> 部 ／ マンション <span class="n">${g.mansion}</span> 部</div>
       <div>${areaText(g.area, g.total)}</div>
     </div>`).join('') : '<div class="empty">日ごとの配布を入れると、ここに合計が出ます。</div>';
@@ -347,7 +366,7 @@ function sumExtras(){
     g.count += num(x.count);
     if (x.note && !g.notes.includes(x.note)) g.notes.push(x.note);
   }
-  for (const g of out) g.period = S.periods[pkey(g.name)] ?? (g.from ? `${md(g.from)} ― ${md(g.to)}` : g.old);
+  for (const g of out) { const p = per(pkey(g.name), g.from, g.to); g.period = p.text || g.old; }
   return out;
 }
 function renderXForm(){
@@ -365,8 +384,7 @@ function renderExtras(){
   const g = sumExtras();
   $('xsums').innerHTML = g.map(g => `<div class="sum">
       <b>${esc(g.name)}</b> 合計 <span class="n">${g.count}</span> 部
-      <label for="xp-${esc(g.name)}" style="margin-top:6px">期間</label>
-      <input id="xp-${esc(g.name)}" data-xp="${esc(g.name)}" value="${esc(g.period)}">
+      ${perInputs(pkey(g.name), g.from, g.to)}
     </div>`).join('');
 }
 
@@ -376,7 +394,7 @@ function sheet(sums){
   const pr = a => `<td>戸建て・アパート等</td><td class="r">${a || ''} 部</td>`;
   const days = [...S.days].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const dRows = days.map(d => `<tr><td rowspan="2" class="r">${d.date ? +d.date.slice(8) : ''}</td><td rowspan="2">${wday(d.date)}</td><td rowspan="2">${esc(d.item)}</td>${pr(num(d.house))}<td rowspan="2">${areaText(d.area, num(d.house) + num(d.mansion))}</td></tr><tr><td>マンション</td><td class="r">${num(d.mansion) || ''} 部</td></tr>`);
-  const sRows = sums.map(g => `<tr><td rowspan="2">${esc(g.name)}</td><td rowspan="2">${esc(S.periods[g.name] ?? `${md(g.from)} ― ${md(g.to)}`)}</td>${pr(g.house)}<td rowspan="2">${areaText(g.area, g.total)}</td></tr><tr><td>マンション</td><td class="r">${g.mansion || ''} 部</td></tr>`);
+  const sRows = sums.map(g => `<tr><td rowspan="2">${esc(g.name)}</td><td rowspan="2">${esc(per(g.name, g.from, g.to).text)}</td>${pr(g.house)}<td rowspan="2">${areaText(g.area, g.total)}</td></tr><tr><td>マンション</td><td class="r">${g.mansion || ''} 部</td></tr>`);
   // 紙と同じ行数（日ごと12・配布物6・併配物4）まで空行で埋める。超えたら行を増やす
   const fill = (rows, n, b) => rows.concat(Array(Math.max(0, n - rows.length)).fill(b)).join('');
   const b2 = c => `<tr>${'<td rowspan="2"></td>'.repeat(c)}<td>戸建て・アパート等</td><td class="r">部</td><td rowspan="2"></td></tr><tr><td>マンション</td><td class="r">部</td></tr>`;
@@ -425,7 +443,7 @@ $('days').addEventListener('click', e => {
     toast(`${md(gone.date)} を消しました`, () => { S.days.splice(i, 0, gone); changed(true); });
   }
 });
-$('sums').addEventListener('input', e => { if (e.target.dataset.p) { S.periods[e.target.dataset.p] = e.target.value; save(); $('sheet').innerHTML = sheet(summarize(S.days)); } });
+$('sums').addEventListener('change', onPer);
 $('xform').addEventListener('input', e => {
   const k = { xFrom: 'from', xTo: 'to', xName: 'name', xCount: 'count', xNote: 'note' }[e.target.id];
   if (k) X[k] = e.target.value;
@@ -452,7 +470,7 @@ $('extras').addEventListener('click', e => {
     toast(`${gone.name || '併配物'} を消しました`, () => { S.extras.splice(i, 0, gone); changed(true); });
   }
 });
-$('xsums').addEventListener('input', e => { if (e.target.dataset.xp) { S.periods[pkey(e.target.dataset.xp)] = e.target.value; save(); $('sheet').innerHTML = sheet(summarize(S.days)); } });
+$('xsums').addEventListener('change', onPer);
 $('memo').oninput = e => { S.memo = e.target.value; changed(false); };
 $('nm').oninput = e => { store.set('haifu:name', e.target.value); S.name = e.target.value; changed(false); };
 $('ym').onchange = e => { if (!e.target.value) return; const nm = S.name; ym = e.target.value; store.set('haifu:last', ym); load(); S.name ||= nm; $('memo').value = S.memo; E = null; F = newF(); renderForm(); XE = null; X = newX(); renderXForm(); all(); pull(); };
