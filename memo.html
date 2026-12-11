@@ -41,6 +41,7 @@ h2{font-size:19px;margin:32px 0 8px}
 .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;margin:4px 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .gt{grid-column:1/-1;font-weight:700;color:var(--ink)}
 .gl{grid-column:1/-1;border-top:2px dashed var(--line)}
+.gf{grid-column:1/-1;border-top:2px solid var(--line);padding-top:6px;color:var(--ink);font-size:15px}.gf b{color:var(--shu)}
 .gc{display:grid;gap:2px}.gc b{color:var(--ink);font-size:15px}.gc small{font-size:13px}
 .hist .det{grid-column:1/-1;font-size:14px;color:var(--sub)}
 .empty{color:var(--sub);font-size:15px}
@@ -145,6 +146,11 @@ const GRIDS=[["東長沼エリア",[
   [["戸建",[N+"東1戸建",N+"東2戸建",N+"東3戸建",N+"東4百村隣戸建",N+"東5戸建"]],["マンション",[N+"プラウド"]]],
   [["戸建",[T+"ベイさん",T+"大坪さん"]],["マンション",[T+"高橋さん",T+"青",T+"緑",T+"黄"]]],
 ]]];
+function foot(d,rows){
+  const by={};rows.flat().forEach(([lab,ks])=>by[lab]=(by[lab]||0)+ks.reduce((a,k)=>a+num(d.counts?.[k]),0));
+  const all=Object.values(by).reduce((a,v)=>a+v,0);
+  return `<span class="gf">${Object.entries(by).map(([l,v])=>`${esc(l)} ${v.toLocaleString()}枚`).join(" ＋ ")} ＝ <b>総合計 ${all.toLocaleString()}枚</b></span>`;
+}
 function grid(d,used){
   return GRIDS.map(([title,rows])=>{
     const keys=rows.flat().flatMap(c=>c[1]);keys.forEach(k=>used.add(k));
@@ -152,7 +158,7 @@ function grid(d,used){
     return `<span class="g"><span class="gt">${esc(title)}</span>`+rows.map((row,ri)=>(ri?`<span class="gl"></span>`:"")+row.map(([lab,ks])=>{
       const t=ks.reduce((a,k)=>a+num(d.counts?.[k]),0);
       const l=ks.filter(k=>num(d.counts?.[k])).map(k=>`${esc(k.split("/")[1].replace(/戸建$/,""))} ${num(d.counts[k]).toLocaleString()}`).join("・");
-      return `<span class="gc"><b>${esc(lab)} ${t.toLocaleString()}枚</b>${l?`<small>${l}</small>`:""}</span>`}).join("")).join("")+`</span>`;
+      return `<span class="gc"><b>${esc(lab)} ${t.toLocaleString()}枚</b>${l?`<small>${l}</small>`:""}</span>`}).join("")).join("")+foot(d,rows)+`</span>`;
   }).join("");
 }
 function detail(d){
