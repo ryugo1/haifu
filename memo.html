@@ -42,6 +42,7 @@ h2{font-size:19px;margin:32px 0 8px}
 .gt{grid-column:1/-1;font-weight:700;color:var(--ink)}
 .gl{grid-column:1/-1;border-top:2px dashed var(--line)}
 .gf{grid-column:1/-1;border-top:2px solid var(--line);padding-top:6px;color:var(--ink);font-size:15px}.gf b{color:var(--shu)}
+.gt2{display:block;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--ai);color:#fff;font-size:15px;font-weight:700}.gt2 b{color:#ffd2c2}
 .gc{display:grid;gap:2px}.gc b{color:var(--ink);font-size:15px}.gc small{font-size:13px}
 .hist .det{grid-column:1/-1;font-size:14px;color:var(--sub)}
 .empty{color:var(--sub);font-size:15px}
@@ -172,7 +173,10 @@ function detail(d){
   const o=(d.others||[]).filter(r=>num(r.n)||r.name).map(r=>`${esc(r.name||"（名前なし）")} ${num(r.n).toLocaleString()}`);
   if(o.length)by["その他"]=o;
   if(d.note&&!(d.others||[]).length)(by["その他"]=by["その他"]||[]).push(esc(d.note));
-  return g+Object.entries(by).map(([a,l])=>(a?`${esc(a)}：`:"")+l.join("・")).join("<br>");
+  const t={};GRIDS.forEach(([,rows])=>rows.flat().forEach(([lab,ks])=>t[lab]=(t[lab]||0)+ks.reduce((a,k)=>a+num(d.counts?.[k]),0)));
+  const all=Object.values(t).reduce((a,v)=>a+v,0);
+  const tot=all?`<span class="gt2">全エリア合計　${Object.entries(t).map(([l,v])=>`${esc(l)} ${v.toLocaleString()}枚`).join(" ＋ ")} ＝ <b>${all.toLocaleString()}枚</b></span>`:"";
+  return g+Object.entries(by).map(([a,l])=>(a?`${esc(a)}：`:"")+l.join("・")).join("<br>")+tot;
 }
 function renderHist(){
   const list=Object.values(days).sort((a,b)=>b.date.localeCompare(a.date));
