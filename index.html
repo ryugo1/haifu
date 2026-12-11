@@ -86,7 +86,7 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 </div>
 
 <h2>日ごとの配布</h2>
-<p class="note">入れたら「追加する」。下の一覧に1日ずつたまります。丸い印（矢・東・百）を押すと地区の部数欄が出ます。計は自動です。</p>
+<p class="note">入れたら「追加する」。下の一覧に1日ずつたまります。丸い印（東・百・矢）を押すと地区の部数欄が出ます。計は自動です。</p>
 <div class="card" id="form">
   <div class="r3">
     <div><label for="fDate">日付</label><input id="fDate" type="date"></div>
@@ -151,7 +151,7 @@ button.main{background:var(--ink);color:var(--bg);font-weight:700;width:100%;fon
 
 <script>
 {
-const AREAS = ['矢','東','百']; // 矢野口・東長沼・百村の順。計は戸建て＋マンションから自動
+const AREAS = ['東','百','矢']; // 東長沼・百村・矢野口の順。計は戸建て＋マンションから自動
 const WD = '日月火水木金土';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -223,7 +223,7 @@ function summarize(days){
     if (d.date && (!g.from || d.date < g.from)) g.from = d.date;
     if (d.date && (!g.to || d.date > g.to)) g.to = d.date;
     g.house += num(d.house); g.mansion += num(d.mansion);
-    for (const a of ['矢','東','百']) g.area[a] += num(d.area?.[a]);
+    for (const a of AREAS) g.area[a] += num(d.area?.[a]);
   }
   for (const g of out) g.total = g.house + g.mansion;
   return out;
@@ -231,7 +231,7 @@ function summarize(days){
 window.summarize = summarize; // 動作確認用
 
 function areaText(area, total){
-  const parts = ['矢','東','百'].filter(a => num(area?.[a])).map(a => mk(a) + num(area[a]));
+  const parts = AREAS.filter(a => num(area?.[a])).map(a => mk(a) + num(area[a]));
   // 紙と同じく、計は下の段に右寄せ
   return parts.join(' ') + (total ? `<div style="text-align:right">${mk('計')}${total}</div>` : '');
 }
