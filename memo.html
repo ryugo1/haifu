@@ -38,6 +38,10 @@ h2{font-size:19px;margin:32px 0 8px}
 .hist li button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 4px;font:inherit;color:var(--ink);cursor:pointer;min-height:48px}
 .hist li button.on{background:var(--card)}
 .hist .n{font-weight:700;white-space:nowrap}
+.g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;margin:4px 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.gt{grid-column:1/-1;font-weight:700;color:var(--ink)}
+.gl{grid-column:1/-1;border-top:2px dashed var(--line)}
+.gc{display:grid;gap:2px}.gc b{color:var(--ink);font-size:15px}.gc small{font-size:13px}
 .hist .det{grid-column:1/-1;font-size:14px;color:var(--sub)}
 .empty{color:var(--sub);font-size:15px}
 .del{margin-top:18px;background:none;border:2px solid var(--line);color:var(--sub);font:inherit;font-size:15px;padding:8px 14px;border-radius:10px;min-height:44px;cursor:pointer}
@@ -81,7 +85,7 @@ h2{font-size:19px;margin:32px 0 8px}
 <script>
 {
 const AREAS=[
-  ["東長沼エリア",["プラウド","東1戸建","東2戸建","東3戸建","東4戸建","東5戸建"]],
+  ["東長沼エリア",["プラウド","東1戸建","東2戸建","東3戸建","東4百村隣戸建","東5戸建"]],
   ["東長沼追加エリア",["高橋さん","青","黄","緑","ベイさん","大坪さん"]],
   ["百村東隣エリア",["戸建"]],
   ["百村追加エリア1",["宮内さん","りなさん","さとしさん","木造マンション","ポピンズ","アクラブ","ksk"]],
@@ -102,6 +106,9 @@ const digits=v=>v.replace(/[０-９]/g,c=>c.charCodeAt(0)-65248).replace(/[^0-9]
 const KEY="haifu-days";
 let days={},cur=today(),counts={},others=[];
 try{days=JSON.parse(localStorage.getItem(KEY)||"{}")||{}}catch(e){days={}}
+// renamed items: carry old numbers over to the new name
+const RENAMED={"東長沼エリア/東4戸建":"東長沼エリア/東4百村隣戸建"};
+for(const d of Object.values(days))for(const [o,n] of Object.entries(RENAMED))if(d.counts&&o in d.counts){d.counts[n]=num(d.counts[n])+num(d.counts[o]);delete d.counts[o]}
 const st=(t,err)=>{$("st").textContent=t;$("st").className="status"+(err?" err":"")};
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(days));return true}catch(e){st("保存できませんでした。ブラウザの設定を確認してください",true);return false}};
 
@@ -132,13 +139,29 @@ function showDay(){
   $("del").className="del";$("del").textContent="この日の記録を消す";$("del").hidden=!d;
   renderHist();
 }
+// 記録一覧のまとめ表示: 上段・下段 × 戸建・マンション
+const N="東長沼エリア/",T="東長沼追加エリア/";
+const GRIDS=[["東長沼エリア",[
+  [["戸建",[N+"東1戸建",N+"東2戸建",N+"東3戸建",N+"東4百村隣戸建",N+"東5戸建"]],["マンション",[N+"プラウド"]]],
+  [["戸建",[T+"ベイさん",T+"大坪さん"]],["マンション",[T+"高橋さん",T+"青",T+"緑",T+"黄"]]],
+]]];
+function grid(d,used){
+  return GRIDS.map(([title,rows])=>{
+    const keys=rows.flat().flatMap(c=>c[1]);keys.forEach(k=>used.add(k));
+    if(!keys.some(k=>num(d.counts?.[k])))return "";
+    return `<span class="g"><span class="gt">${esc(title)}</span>`+rows.map((row,ri)=>(ri?`<span class="gl"></span>`:"")+row.map(([lab,ks])=>{
+      const t=ks.reduce((a,k)=>a+num(d.counts?.[k]),0);
+      const l=ks.filter(k=>num(d.counts?.[k])).map(k=>`${esc(k.split("/")[1].replace(/戸建$/,""))} ${num(d.counts[k]).toLocaleString()}`).join("・");
+      return `<span class="gc"><b>${esc(lab)} ${t.toLocaleString()}枚</b>${l?`<small>${l}</small>`:""}</span>`}).join("")).join("")+`</span>`;
+  }).join("");
+}
 function detail(d){
-  const by={};
-  for(const [k,v] of Object.entries(d.counts||{})){if(!num(v))continue;const [a,it]=k.includes("/")?k.split("/"):["",k];(by[a]=by[a]||[]).push(`${esc(it)} ${num(v).toLocaleString()}`)}
+  const by={},used=new Set(),g=grid(d,used);
+  for(const [k,v] of Object.entries(d.counts||{})){if(!num(v)||used.has(k))continue;const [a,it]=k.includes("/")?k.split("/"):["",k];(by[a]=by[a]||[]).push(`${esc(it)} ${num(v).toLocaleString()}`)}
   const o=(d.others||[]).filter(r=>num(r.n)||r.name).map(r=>`${esc(r.name||"（名前なし）")} ${num(r.n).toLocaleString()}`);
   if(o.length)by["その他"]=o;
   if(d.note&&!(d.others||[]).length)(by["その他"]=by["その他"]||[]).push(esc(d.note));
-  return Object.entries(by).map(([a,l])=>(a?`${esc(a)}：`:"")+l.join("・")).join("<br>");
+  return g+Object.entries(by).map(([a,l])=>(a?`${esc(a)}：`:"")+l.join("・")).join("<br>");
 }
 function renderHist(){
   const list=Object.values(days).sort((a,b)=>b.date.localeCompare(a.date));
