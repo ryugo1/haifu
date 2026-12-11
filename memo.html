@@ -9,7 +9,7 @@
 <style>
 /* VOICE: やさしく、迷わない。お母さんが片手で使う道具
    IDEA: 配布員の手帳の「今日の枚数」ページ
-   PICTURE: 地域ごとの大きな数字欄そのもの。上に日付と合計
+   PICTURE: エリアごとの大きな数字欄そのもの。上に日付と合計
    COLOUR and TYPE: 藍の帯、白地、チラシの朱色を差し色。Zen Maru Gothic
    LAYOUT: 1列。日付→合計→地域の列→過去の記録 */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#12162a);--ink:light-dark(#1d2238,#eef0f8);--sub:light-dark(#5d6480,#a6acc6);--line:light-dark(#e3e6f0,#2a3050);--card:light-dark(#f5f6fb,#1b2040);--ai:#23305e;--shu:#e8572a}
@@ -38,13 +38,23 @@ h2{font-size:19px;margin:32px 0 8px}
 .hist li button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 4px;font:inherit;color:var(--ink);cursor:pointer;min-height:48px}
 .hist li button.on{background:var(--card)}
 .hist .n{font-weight:700;white-space:nowrap}
-.memo{display:grid;gap:6px;padding:10px 0 4px;font-size:15px;color:var(--sub)}
-.memo textarea{font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
-.memo textarea:focus{outline:3px solid var(--shu);outline-offset:2px}
 .hist .det{grid-column:1/-1;font-size:14px;color:var(--sub)}
 .empty{color:var(--sub);font-size:15px}
 .del{margin-top:18px;background:none;border:2px solid var(--line);color:var(--sub);font:inherit;font-size:15px;padding:8px 14px;border-radius:10px;min-height:44px;cursor:pointer}
 .del.ask{border-color:var(--shu);color:var(--shu)}
+.area{margin-top:22px}
+.area h3{display:flex;justify-content:space-between;align-items:baseline;margin:0;padding:8px 12px;border-radius:10px;background:var(--card);font-size:18px}
+.area h3 span{font-size:16px;color:var(--shu);white-space:nowrap}
+.row{padding-inline:4px}
+.orow{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.orow input{height:48px;font:inherit;font-size:17px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.orow input.n{width:92px;text-align:right;font-size:22px;font-weight:700}
+.orow input:focus{outline:3px solid var(--shu);outline-offset:2px}
+.x{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:none;color:var(--sub);font:inherit;font-size:20px;cursor:pointer}
+.add{margin-top:10px;width:100%;min-height:48px;border:2px dashed var(--line);border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:17px;cursor:pointer}
+.savebar{position:sticky;bottom:0;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);margin-top:20px}
+.save{width:100%;min-height:54px;border:0;border-radius:12px;background:var(--shu);color:#fff;font:inherit;font-size:19px;font-weight:700;cursor:pointer}
+.save.ok{background:var(--ai)}
 </style>
 </head>
 <body>
@@ -58,64 +68,107 @@ h2{font-size:19px;margin:32px 0 8px}
 <main>
   <p class="status" id="st"></p>
   <div id="rows"></div>
-  <label class="memo">その他のメモ（場所など）<textarea id="note" rows="2" placeholder="例：駅前マンション、商店街"></textarea></label>
+  <section class="area">
+    <h3>その他<span id="sO">0 枚</span></h3>
+    <div id="others"></div>
+    <button class="add" id="add" type="button">＋ その他を1行追加</button>
+  </section>
+  <div class="savebar"><button class="save" id="save" type="button">保存する</button></div>
   <button class="del" id="del" type="button">この日の記録を消す</button>
   <h2>これまでの記録</h2>
   <ul class="hist" id="hist"></ul>
 </main>
 <script>
 {
-const AREAS=["矢野口","百村東隣","百村追加1","百村追加2","東長沼1","東長沼2","東長沼3","東長沼4","東長沼5","その他"];
+const AREAS=[
+  ["東長沼エリア",["プラウド","東1戸建","東2戸建","東3戸建","東4戸建","東5戸建"]],
+  ["東長沼追加エリア",["高橋さん","青","黄","緑","ベイさん","大坪さん"]],
+  ["百村東隣エリア",["戸建"]],
+  ["百村追加エリア1",["宮内さん","りなさん","さとしさん","木造マンション","ポピンズ","アクラブ","ksk"]],
+  ["百村追加エリア2",["ライオンズマンション","戸建"]],
+  ["矢野口エリア",["戸建"]],
+];
+// saved key per item is "エリア/項目"; renaming an item here orphans its old numbers
+const ITEMS=AREAS.flatMap(([a,list],ai)=>list.map(it=>({k:a+"/"+it,it,ai})));
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const fmtDate=s=>{const [y,m,d]=s.split("-").map(Number);const w="日月火水木金土"[new Date(y,m-1,d).getDay()];return `${y}年${m}月${d}日(${w})`};
 const num=v=>Math.max(0,Math.floor(Number(v)||0));
-const sumOf=c=>AREAS.reduce((a,k)=>a+num(c?.[k]),0);
+const oSum=o=>(o||[]).reduce((a,r)=>a+num(r.n),0);
+const sumOf=d=>Object.values(d?.counts||{}).reduce((a,v)=>a+num(v),0)+oSum(d?.others);
+const digits=v=>v.replace(/[０-９]/g,c=>c.charCodeAt(0)-65248).replace(/[^0-9]/g,"");
 
 const KEY="haifu-days";
-let days={},cur=today(),counts={};
+let days={},cur=today(),counts={},others=[];
 try{days=JSON.parse(localStorage.getItem(KEY)||"{}")||{}}catch(e){days={}}
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(days));st("保存しました")}catch(e){st("保存できませんでした。ブラウザの設定を確認してください",true)}};
 const st=(t,err)=>{$("st").textContent=t;$("st").className="status"+(err?" err":"")};
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(days));return true}catch(e){st("保存できませんでした。ブラウザの設定を確認してください",true);return false}};
 
-$("rows").innerHTML=AREAS.map((a,i)=>`<div class="row"><span class="name">${esc(a)}</span><span class="ctl">
-<button type="button" data-i="${i}" data-d="-1" aria-label="${esc(a)}を1枚減らす">−</button>
-<input id="a${i}" data-i="${i}" inputmode="numeric" pattern="[0-9]*" aria-label="${esc(a)}の枚数" placeholder="0">
-<button type="button" data-i="${i}" data-d="1" aria-label="${esc(a)}を1枚増やす">＋</button><em>枚</em></span></div>`).join("");
+$("rows").innerHTML=AREAS.map(([a,list],ai)=>`<section class="area"><h3>${esc(a)}<span id="s${ai}">0 枚</span></h3>`+
+  ITEMS.map((x,i)=>x.ai!==ai?"":`<div class="row"><span class="name">${esc(x.it)}</span><span class="ctl">
+<button type="button" data-i="${i}" data-d="-1" aria-label="${esc(a)} ${esc(x.it)}を1枚減らす">−</button>
+<input id="i${i}" data-i="${i}" inputmode="numeric" pattern="[0-9]*" aria-label="${esc(a)} ${esc(x.it)}の枚数" placeholder="0">
+<button type="button" data-i="${i}" data-d="1" aria-label="${esc(a)} ${esc(x.it)}を1枚増やす">＋</button><em>枚</em></span></div>`).join("")+`</section>`).join("");
 
+function sums(){
+  AREAS.forEach((_,ai)=>$("s"+ai).textContent=ITEMS.filter(x=>x.ai===ai).reduce((s,x)=>s+num(counts[x.k]),0).toLocaleString()+" 枚");
+  $("sO").textContent=oSum(others).toLocaleString()+" 枚";
+  $("sum").textContent=sumOf({counts,others}).toLocaleString();
+}
+function renderOthers(){
+  $("others").innerHTML=others.map((r,j)=>`<div class="orow"><input data-j="${j}" data-f="name" value="${esc(r.name||"")}" placeholder="場所・名前" aria-label="その他${j+1}行目の場所">
+<input class="n" data-j="${j}" data-f="n" inputmode="numeric" pattern="[0-9]*" value="${r.n?num(r.n):""}" placeholder="0" aria-label="その他${j+1}行目の枚数">
+<button class="x" type="button" data-x="${j}" aria-label="その他${j+1}行目を消す">×</button></div>`).join("");
+}
 function showDay(){
-  counts={...(days[cur]?.counts||{})};
-  if(document.activeElement!==$("note"))$("note").value=days[cur]?.note||"";
-  AREAS.forEach((a,i)=>{const el=$("a"+i);if(document.activeElement!==el)el.value=counts[a]?counts[a]:""});
-  $("sum").textContent=sumOf(counts).toLocaleString();
-  $("del").className="del";$("del").textContent="この日の記録を消す";$("del").hidden=!days[cur];
+  const d=days[cur];
+  counts={...(d?.counts||{})};
+  others=(d?.others||[]).map(r=>({...r}));
+  if(d?.note&&!others.length)others=[{name:d.note,n:0}]; // old single memo field
+  if(!others.length)others=[{name:"",n:0}];
+  ITEMS.forEach((x,i)=>$("i"+i).value=counts[x.k]?num(counts[x.k]):"");
+  renderOthers();sums();
+  $("del").className="del";$("del").textContent="この日の記録を消す";$("del").hidden=!d;
   renderHist();
+}
+function detail(d){
+  const by={};
+  for(const [k,v] of Object.entries(d.counts||{})){if(!num(v))continue;const [a,it]=k.includes("/")?k.split("/"):["",k];(by[a]=by[a]||[]).push(`${esc(it)} ${num(v).toLocaleString()}`)}
+  const o=(d.others||[]).filter(r=>num(r.n)||r.name).map(r=>`${esc(r.name||"（名前なし）")} ${num(r.n).toLocaleString()}`);
+  if(o.length)by["その他"]=o;
+  if(d.note&&!(d.others||[]).length)(by["その他"]=by["その他"]||[]).push(esc(d.note));
+  return Object.entries(by).map(([a,l])=>(a?`${esc(a)}：`:"")+l.join("・")).join("<br>");
 }
 function renderHist(){
   const list=Object.values(days).sort((a,b)=>b.date.localeCompare(a.date));
-  $("hist").innerHTML=list.length?list.map(d=>{
-    const det=AREAS.filter(a=>num(d.counts?.[a])).map(a=>`${esc(a)} ${num(d.counts[a]).toLocaleString()}`).join("・")+(d.note?`（メモ：${esc(d.note)}）`:"");
-    return `<li><button type="button" data-date="${esc(d.date)}" class="${d.date===cur?"on":""}"><span>${esc(fmtDate(d.date))}</span><span class="n">${sumOf(d.counts).toLocaleString()} 枚</span>${det?`<span class="det">${det}</span>`:""}</button></li>`}).join("")
-    :`<li class="empty">まだ記録はありません。上の欄に枚数を入れると自動で保存されます。</li>`;
+  $("hist").innerHTML=list.length?list.map(d=>{const det=detail(d);
+    return `<li><button type="button" data-date="${esc(d.date)}" class="${d.date===cur?"on":""}"><span>${esc(fmtDate(d.date))}</span><span class="n">${sumOf(d).toLocaleString()} 枚</span>${det?`<span class="det">${det}</span>`:""}</button></li>`}).join("")
+    :`<li class="empty">まだ記録はありません。枚数を入れて「保存する」を押してください。</li>`;
 }
-function changed(){
-  $("sum").textContent=sumOf(counts).toLocaleString();
-  days[cur]={date:cur,counts:{...counts},note:$("note").value};persist();renderHist();
+function save(){
+  const o=others.filter(r=>num(r.n)||(r.name||"").trim()).map(r=>({name:(r.name||"").trim(),n:num(r.n)}));
+  days[cur]={date:cur,counts:{...counts},others:o};
+  if(!persist())return false;
+  $("del").hidden=false;renderHist();return true;
 }
-$("rows").addEventListener("input",e=>{const i=e.target.dataset.i;if(i==null)return;const v=e.target.value.replace(/[^0-9０-９]/g,"").replace(/[０-９]/g,c=>c.charCodeAt(0)-65248);e.target.value=v;counts[AREAS[i]]=num(v);changed()});
-$("rows").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const a=AREAS[b.dataset.i];counts[a]=Math.max(0,num(counts[a])+Number(b.dataset.d));$("a"+b.dataset.i).value=counts[a]||"";changed()});
-$("note").addEventListener("input",changed);
+function changed(){sums();if(save())st("自動で保存しました");$("save").className="save";$("save").textContent="保存する"}
+
+$("rows").addEventListener("input",e=>{const i=e.target.dataset.i;if(i==null)return;const v=digits(e.target.value);e.target.value=v;counts[ITEMS[i].k]=num(v);changed()});
+$("rows").addEventListener("click",e=>{const b=e.target.closest("button[data-d]");if(!b)return;const i=b.dataset.i,k=ITEMS[i].k;counts[k]=Math.max(0,num(counts[k])+Number(b.dataset.d));$("i"+i).value=counts[k]||"";changed()});
+$("others").addEventListener("input",e=>{const j=e.target.dataset.j;if(j==null)return;
+  if(e.target.dataset.f==="n"){const v=digits(e.target.value);e.target.value=v;others[j].n=num(v)}else others[j].name=e.target.value;changed()});
+$("others").addEventListener("click",e=>{const b=e.target.closest("button[data-x]");if(!b)return;others.splice(Number(b.dataset.x),1);if(!others.length)others=[{name:"",n:0}];renderOthers();changed()});
+$("add").addEventListener("click",()=>{others.push({name:"",n:0});renderOthers();$("others").lastElementChild.querySelector("input").focus()});
+$("save").addEventListener("click",()=>{if(save()){st("保存しました");$("save").className="save ok";$("save").textContent="✓ 保存しました"}});
 $("date").value=cur;
-$("date").addEventListener("change",e=>{if(!e.target.value)return;cur=e.target.value;showDay()});
+$("date").addEventListener("change",e=>{if(!e.target.value)return;cur=e.target.value;showDay();st("")});
 $("hist").addEventListener("click",e=>{const b=e.target.closest("button[data-date]");if(!b)return;cur=b.dataset.date;$("date").value=cur;showDay();scrollTo({top:0,behavior:"smooth"})});
 $("del").addEventListener("click",()=>{
   const b=$("del");if(!b.classList.contains("ask")){b.classList.add("ask");b.textContent="本当に消す？もう一度押すと消えます";return}
-  delete days[cur];persist();showDay();st("消しました");
+  delete days[cur];if(persist()){showDay();st("消しました")}
 });
 showDay();
-
-st("入力すると自動で保存されます（このスマホの中に保存）");
 }
 </script>
 </body>
