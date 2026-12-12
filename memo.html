@@ -43,6 +43,10 @@ h2{font-size:19px;margin:32px 0 8px}
 .gl{grid-column:1/-1;border-top:2px dashed var(--line)}
 .gf{grid-column:1/-1;border-top:2px solid var(--line);padding-top:6px;color:var(--ink);font-size:15px}.gf b{color:var(--shu)}
 .gt2{display:block;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--ai);color:#fff;font-size:15px;font-weight:700}.gt2 b{color:#ffd2c2}
+.memo{display:grid;gap:6px;padding:10px 0 4px;font-size:15px;color:var(--sub)}
+.memo textarea{font:inherit;font-size:17px;line-height:1.6;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:10px;resize:vertical;min-height:130px}
+.memo textarea:focus{outline:3px solid var(--shu);outline-offset:2px}
+.mm{display:block;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);white-space:pre-wrap}
 .gc{display:grid;gap:2px}.gc b{color:var(--ink);font-size:15px}.gc small{font-size:13px}
 .hist .det{grid-column:1/-1;font-size:14px;color:var(--sub)}
 .empty{color:var(--sub);font-size:15px}
@@ -78,6 +82,10 @@ h2{font-size:19px;margin:32px 0 8px}
     <h3>その他<span id="sO">0 枚</span></h3>
     <div id="others"></div>
     <button class="add" id="add" type="button">＋ その他を1行追加</button>
+  </section>
+  <section class="area">
+    <h3>メモ</h3>
+    <label class="memo"><span>この日のことを自由に書けます</span><textarea id="memo" rows="5" placeholder="例：雨で途中まで。残りは明日"></textarea></label>
   </section>
   <div class="savebar"><button class="save" id="save" type="button">保存する</button></div>
   <button class="del" id="del" type="button">この日の記録を消す</button>
@@ -136,6 +144,7 @@ function showDay(){
   others=(d?.others||[]).map(r=>({...r}));
   if(d?.note&&!others.length)others=[{name:d.note,n:0}]; // old single memo field
   if(!others.length)others=[{name:"",n:0}];
+  $("memo").value=d?.memo||"";
   ITEMS.forEach((x,i)=>$("i"+i).value=counts[x.k]?num(counts[x.k]):"");
   renderOthers();sums();
   $("del").className="del";$("del").textContent="この日の記録を消す";$("del").hidden=!d;
@@ -145,7 +154,7 @@ function showDay(){
 const N="東長沼エリア/",T="東長沼追加エリア/",H="百村東隣エリア/",M1="百村追加エリア1/",M2="百村追加エリア2/",Y="矢野口エリア/";
 const GRIDS=[["東長沼エリア",[
   [["戸建",[N+"東1戸建",N+"東2戸建",N+"東3戸建",N+"東4百村隣戸建",N+"東5戸建"]],["マンション",[N+"プラウド"]]],
-  [["戸建",[T+"ベイさん",T+"大坪さん"]],["マンション",[T+"高橋さん",T+"青",T+"緑",T+"黄"]]],
+  [["戸建",[T+"ベイさん",T+"大坪さん"]],["マンション",[T+"高橋さん",T+"青",T+"黄",T+"緑"]]],
 ]],["百村エリア",[
   [["戸建",[H+"戸建"]],["マンション",[]]],
   [["戸建",[M1+"りなさん",M1+"さとしさん",M1+"木造マンション",M1+"ポピンズ",M1+"アクラブ",M1+"ksk",M2+"戸建"]],["マンション",[M1+"宮内さん",M2+"ライオンズマンション"]]],
@@ -176,7 +185,8 @@ function detail(d){
   const t={};GRIDS.forEach(([,rows])=>rows.flat().forEach(([lab,ks])=>t[lab]=(t[lab]||0)+ks.reduce((a,k)=>a+num(d.counts?.[k]),0)));
   const all=Object.values(t).reduce((a,v)=>a+v,0);
   const tot=all?`<span class="gt2">全エリア合計　${Object.entries(t).map(([l,v])=>`${esc(l)} ${v.toLocaleString()}枚`).join(" ＋ ")} ＝ <b>${all.toLocaleString()}枚</b></span>`:"";
-  return g+Object.entries(by).map(([a,l])=>(a?`${esc(a)}：`:"")+l.join("・")).join("<br>")+tot;
+  const mm=(d.memo||"").trim()?`<span class="mm">メモ：${esc(d.memo.trim())}</span>`:"";
+  return g+Object.entries(by).map(([a,l])=>(a?`${esc(a)}：`:"")+l.join("・")).join("<br>")+tot+mm;
 }
 function renderHist(){
   const list=Object.values(days).sort((a,b)=>b.date.localeCompare(a.date));
@@ -186,7 +196,7 @@ function renderHist(){
 }
 function save(){
   const o=others.filter(r=>num(r.n)||(r.name||"").trim()).map(r=>({name:(r.name||"").trim(),n:num(r.n)}));
-  days[cur]={date:cur,counts:{...counts},others:o};
+  days[cur]={date:cur,counts:{...counts},others:o,memo:$("memo").value};
   if(!persist())return false;
   $("del").hidden=false;renderHist();return true;
 }
@@ -199,6 +209,7 @@ $("others").addEventListener("input",e=>{const j=e.target.dataset.j;if(j==null)r
 $("others").addEventListener("click",e=>{const b=e.target.closest("button[data-x]");if(!b)return;others.splice(Number(b.dataset.x),1);if(!others.length)others=[{name:"",n:0}];renderOthers();changed()});
 $("add").addEventListener("click",()=>{others.push({name:"",n:0});renderOthers();$("others").lastElementChild.querySelector("input").focus()});
 $("save").addEventListener("click",()=>{if(save()){st("保存しました");$("save").className="save ok";$("save").textContent="✓ 保存しました"}});
+$("memo").addEventListener("input",changed);
 $("date").value=cur;
 $("date").addEventListener("change",e=>{if(!e.target.value)return;cur=e.target.value;showDay();st("")});
 $("hist").addEventListener("click",e=>{const b=e.target.closest("button[data-date]");if(!b)return;cur=b.dataset.date;$("date").value=cur;showDay();scrollTo({top:0,behavior:"smooth"})});
